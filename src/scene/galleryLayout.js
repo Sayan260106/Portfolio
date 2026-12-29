@@ -1,10 +1,10 @@
 // Single source of truth for The Grand Gallery architecture, colliders, stairs, and key points.
-// Aligned with Milestone 02 targets; hall depth lengthened to 32 units for a grand entry vista
-// before encountering the central fountain. (All units in meters, Y = 0 is the main marble floor.)
+// Aligned with Milestone 02 targets; hall depth 32 units for a grand entry vista
+// and unified bifurcated Imperial Grand Staircase merging central + curved flights.
 
 export const HALL = {
   width: 30,         // X: -15 to +15
-  depth: 32,         // Z: -16 to +16 (lengthened for spacious entrance approach)
+  depth: 32,         // Z: -16 to +16
   halfW: 15,
   halfD: 16,
   height: 12,        // Ceiling height
@@ -49,14 +49,36 @@ export const BALCONY = {
   topY: HALL.mezzanineY,      // 4.4
 };
 
+// Unified Imperial Grand Staircase geometry:
+//   Lower central flight -> Grand mid-landing (Y=2.2) ->
+//     (a) Upper central flight straight up to balcony (X: -4..+4, Y=4.4)
+//     (b) Left curved arc sweeping flush from mid-landing (-5.2) to balcony (-9.4..-12.0, Y=4.4)
+//     (c) Right curved arc sweeping flush from mid-landing (+5.2) to balcony (+9.4..+12.0, Y=4.4)
 export const STAIRCASE = {
-  centralWidth: 8,                 // X: -4 to +4
+  centralWidth: 8,
   centralHalfW: 4,
-  centralZStart: BALCONY.frontZ + 6.8, // -5.2 (north of wing archways)
-  centralZEnd: BALCONY.frontZ,     // -12.0
-  centralSteps: 16,
-  sideWidth: 2.2,
-  sideSteps: 12,
+  midY: 2.2,
+  // Lower central flight (floor Y=0 -> mid-landing Y=2.2)
+  lowerZStart: -0.8,
+  lowerZEnd: -5.2,
+  lowerSteps: 11,
+  // Grand central mid-landing platform (Y=2.2)
+  landingHalfW: 5.2,      // X: -5.2..+5.2 (width 10.4)
+  landingZSouth: -5.2,
+  landingZNorth: -7.8,    // depth 2.6 (matches curved flight width exactly)
+  // Upper central flight (mid-landing Y=2.2 -> balcony Y=4.4)
+  upperZStart: -7.8,
+  upperZEnd: BALCONY.frontZ, // -12.0
+  upperSteps: 11,
+  // Curved side flights (quarter-circle annular sectors centered at (dir*5.2, -12.0))
+  curveInnerR: 4.2,       // -12.0 + 4.2 = -7.8 (landing north edge)
+  curveOuterR: 6.8,       // -12.0 + 6.8 = -5.2 (landing south edge)
+  curveSteps: 14,
+  // Balcony arrival X ranges (kept open in railing & colliders)
+  leftArrivalInnerX: -9.4,   // -(5.2 + 4.2)
+  leftArrivalOuterX: -12.0,  // -(5.2 + 6.8)
+  rightArrivalInnerX: 9.4,
+  rightArrivalOuterX: 12.0,
 };
 
 export const PILLAR_POSITIONS = [
@@ -82,7 +104,7 @@ export const EXTERIOR_CAMERA = {
 
 export const ENTRANCE_SPAWN = {
   position: [0, PLAYER.eyeHeight, HALL.halfD - 2.0], // Z = +14.0 (~7.85m clear vista before fountain)
-  yaw: 0, // Looking toward -Z (long marble nave, fountain, grand staircase, rear window)
+  yaw: 0,
   pitch: 0.02,
 };
 
@@ -96,12 +118,10 @@ export const STATUE_POSITIONS = [
 ];
 
 // Axis-aligned bounding boxes [minX, maxX, minZ, maxZ] for solid collision detection.
-// Kept tight and aligned with walls, fountain, statues, pillars, and exterior bounds.
 export const STATIC_COLLIDERS = [
   // Main Hall — South wall (with entrance opening X: -3..+3)
   [-15.3, -3.0, HALL.halfD - 0.3, HALL.halfD + 0.3],
   [3.0, 15.3, HALL.halfD - 0.3, HALL.halfD + 0.3],
-  // Entrance door barrier keeps player inside once entered
   [-3.0, 3.0, HALL.halfD + 0.05, HALL.halfD + 0.6],
 
   // Main Hall — North rear window wall (Z = -16)
@@ -125,9 +145,12 @@ export const STATIC_COLLIDERS = [
   [15.0, 27.3, -9.3, -8.7],
   [15.0, 27.3, 8.7, 9.3],
 
-  // Balcony side drop-off guards along balcony front edge (keep central 8m stairs open)
-  [-14.7, -STAIRCASE.centralHalfW, BALCONY.frontZ - 0.25, BALCONY.frontZ + 0.15],
-  [STAIRCASE.centralHalfW, 14.7, BALCONY.frontZ - 0.25, BALCONY.frontZ + 0.15],
+  // Segmented balcony guard colliders leaving all 3 stair arrivals open:
+  //   Left curved (-12.0..-9.4), Central (-4.0..+4.0), Right curved (+9.4..+12.0)
+  [-14.7, STAIRCASE.leftArrivalOuterX, BALCONY.frontZ - 0.22, BALCONY.frontZ + 0.14],
+  [STAIRCASE.leftArrivalInnerX, -STAIRCASE.centralHalfW, BALCONY.frontZ - 0.22, BALCONY.frontZ + 0.14],
+  [STAIRCASE.centralHalfW, STAIRCASE.rightArrivalInnerX, BALCONY.frontZ - 0.22, BALCONY.frontZ + 0.14],
+  [STAIRCASE.rightArrivalOuterX, 14.7, BALCONY.frontZ - 0.22, BALCONY.frontZ + 0.14],
 
   // Side Statue Pedestals
   [-12.35, -10.65, 9.35, 11.05],
@@ -142,19 +165,69 @@ export const RADIAL_COLLIDERS = [
   ...PILLAR_POSITIONS.map(([x, , z]) => ({ x, z, r: 0.72 })),
 ];
 
-// Smooth staircase height query so visitors can walk up the central grand staircase
-// onto the upper balcony overlook.
+// Exact closed-form height query matching every flight of the unified Imperial Grand Staircase:
+// floor -> lower central flight -> mid-landing -> (upper central OR left/right curved flight) -> upper balcony.
 export function getFloorHeight(x, z) {
-  // Central straight staircase: X [-4, 4], rises from centralZStart (-5.2) to centralZEnd (-12.0)
-  if (Math.abs(x) <= STAIRCASE.centralHalfW && z <= STAIRCASE.centralZStart && z >= STAIRCASE.centralZEnd) {
-    const run = STAIRCASE.centralZStart - STAIRCASE.centralZEnd;
-    const t = Math.min(1, Math.max(0, (STAIRCASE.centralZStart - z) / run));
-    return t * BALCONY.topY;
+  const {
+    centralHalfW,
+    midY,
+    lowerZStart,
+    lowerZEnd,
+    landingHalfW,
+    landingZSouth,
+    landingZNorth,
+    upperZStart,
+    upperZEnd,
+    curveInnerR,
+    curveOuterR,
+  } = STAIRCASE;
+
+  // 1. Lower central straight flight: Y = 0 -> midY (2.2)
+  if (Math.abs(x) <= centralHalfW && z <= lowerZStart && z >= lowerZEnd) {
+    const t = Math.min(1, Math.max(0, (lowerZStart - z) / (lowerZStart - lowerZEnd)));
+    return t * midY;
   }
-  // Upper landing & balcony overlook: X [-14.7, 14.7], Z [-15.7, -12.0]
-  if (Math.abs(x) <= 14.7 && z < STAIRCASE.centralZEnd && z >= -HALL.halfD + 0.3) {
+
+  // 2. Grand central mid-landing platform: Y = midY (2.2)
+  if (Math.abs(x) <= landingHalfW && z <= landingZSouth && z >= landingZNorth) {
+    return midY;
+  }
+
+  // 3. Upper central straight flight: Y = midY (2.2) -> BALCONY.topY (4.4)
+  if (Math.abs(x) <= centralHalfW && z <= upperZStart && z >= upperZEnd) {
+    const t = Math.min(1, Math.max(0, (upperZStart - z) / (upperZStart - upperZEnd)));
+    return midY + t * (BALCONY.topY - midY);
+  }
+
+  // 4. Left curved flight (annular quarter-circle centered at (-landingHalfW, BALCONY.frontZ))
+  if (x <= -landingHalfW && z >= BALCONY.frontZ) {
+    const dx = -landingHalfW - x; // >= 0
+    const dz = z - BALCONY.frontZ; // >= 0
+    const r = Math.hypot(dx, dz);
+    if (r >= curveInnerR - 0.15 && r <= curveOuterR + 0.15) {
+      const angle = Math.atan2(dx, dz); // 0 at mid-landing -> PI/2 at upper balcony
+      const t = Math.min(1, Math.max(0, angle / (Math.PI / 2)));
+      return midY + t * (BALCONY.topY - midY);
+    }
+  }
+
+  // 5. Right curved flight (exact mirror centered at (+landingHalfW, BALCONY.frontZ))
+  if (x >= landingHalfW && z >= BALCONY.frontZ) {
+    const dx = x - landingHalfW; // >= 0
+    const dz = z - BALCONY.frontZ; // >= 0
+    const r = Math.hypot(dx, dz);
+    if (r >= curveInnerR - 0.15 && r <= curveOuterR + 0.15) {
+      const angle = Math.atan2(dx, dz); // 0 at mid-landing -> PI/2 at upper balcony
+      const t = Math.min(1, Math.max(0, angle / (Math.PI / 2)));
+      return midY + t * (BALCONY.topY - midY);
+    }
+  }
+
+  // 6. Upper landing & balcony overlook
+  if (Math.abs(x) <= 14.7 && z < BALCONY.frontZ && z >= -HALL.halfD + 0.3) {
     return BALCONY.topY;
   }
+
   return 0;
 }
 
@@ -163,11 +236,22 @@ export function getAreaLabel(x, z) {
   if (x < -HALL.halfW) return 'Left Wing — Academic, Certifications & Awards';
   if (x > HALL.halfW) return 'Right Wing — Projects, Technical Skills & Experience';
   if (z < BALCONY.frontZ) return 'Upper Balcony & Rear Window Overlook';
-  if (z <= STAIRCASE.centralZStart && Math.abs(x) <= STAIRCASE.centralHalfW + 0.5) return 'Grand Staircase';
+  if (Math.abs(x) <= STAIRCASE.landingHalfW && z <= STAIRCASE.landingZSouth && z >= STAIRCASE.landingZNorth) {
+    return 'Grand Staircase Mid-Landing';
+  }
+  if (x < -STAIRCASE.landingHalfW && z <= STAIRCASE.landingZSouth && z >= BALCONY.frontZ) {
+    return 'Left Curved Staircase';
+  }
+  if (x > STAIRCASE.landingHalfW && z <= STAIRCASE.landingZSouth && z >= BALCONY.frontZ) {
+    return 'Right Curved Staircase';
+  }
+  if (z <= STAIRCASE.lowerZStart && Math.abs(x) <= STAIRCASE.centralHalfW + 0.5) {
+    return 'Grand Staircase';
+  }
   return 'Main Central Hall';
 }
 
-// Quick navigation presets so visitors can always return to the main hall or wings
+// Quick navigation presets
 export const QUICK_LOCATIONS = [
   { id: 'main', label: 'Main Hall', pos: [0, PLAYER.eyeHeight, HALL.halfD - 2.0], yaw: 0, pitch: 0.02 },
   { id: 'west', label: 'Left Wing', pos: [-19.5, PLAYER.eyeHeight, 0], yaw: Math.PI / 2, pitch: 0 },

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
-// Procedural CanvasTexture generators so the gallery looks crisp, rich, and museum-grade
-// with zero external image loading failures and fast initial transfer size.
+// Procedural CanvasTexture PBR generators so the gallery looks rich, differentiated,
+// and museum-grade with zero external image loading failures and tiny bundle size.
 
 const textureCache = new Map();
 
@@ -24,115 +24,420 @@ function mulberry32(seed) {
   };
 }
 
-export function getMarbleFloorTexture() {
-  if (textureCache.has('marble-floor')) return textureCache.get('marble-floor');
-
-  const size = 512;
-  const canvas = createCanvas(size, size);
-  const ctx = canvas.getContext('2d');
-  const rng = mulberry32(42);
-
-  // Warm ivory Carrara base
-  ctx.fillStyle = '#f3f0ea';
-  ctx.fillRect(0, 0, size, size);
-
-  // Soft tonal clouds
-  for (let i = 0; i < 40; i++) {
-    const x = rng() * size;
-    const y = rng() * size;
-    const r = 40 + rng() * 140;
-    const grad = ctx.createRadialGradient(x, y, 0, x, y, r);
-    grad.addColorStop(0, i % 2 === 0 ? 'rgba(225,220,210,0.35)' : 'rgba(255,253,249,0.4)');
-    grad.addColorStop(1, 'rgba(243,240,234,0)');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, size, size);
-  }
-
-  // Subtle grey/gold marble veins
-  for (let v = 0; v < 18; v++) {
-    ctx.beginPath();
-    let x = rng() * size;
-    let y = rng() * size;
-    ctx.moveTo(x, y);
-    const steps = 16;
-    for (let s = 0; s < steps; s++) {
-      x += (rng() - 0.25) * 48;
-      y += (rng() - 0.5) * 32;
-      ctx.lineTo(x, y);
-    }
-    ctx.strokeStyle =
-      v % 5 === 0
-        ? `rgba(195, 165, 110, ${0.14 + rng() * 0.1})`
-        : `rgba(145, 142, 138, ${0.12 + rng() * 0.12})`;
-    ctx.lineWidth = 0.8 + rng() * 2.1;
-    ctx.stroke();
-  }
-
-  // Large palace tile grid with delicate gold-tinted grout lines
-  ctx.strokeStyle = 'rgba(182, 166, 138, 0.42)';
-  ctx.lineWidth = 2;
-  ctx.strokeRect(1, 1, size - 2, size - 2);
-  ctx.beginPath();
-  ctx.moveTo(size / 2, 0);
-  ctx.lineTo(size / 2, size);
-  ctx.moveTo(0, size / 2);
-  ctx.lineTo(size, size / 2);
-  ctx.stroke();
-
-  // Tiny corner brass diamond inlay
-  const drawDiamond = (cx, cy, r) => {
-    ctx.fillStyle = 'rgba(198, 162, 92, 0.65)';
-    ctx.beginPath();
-    ctx.moveTo(cx, cy - r);
-    ctx.lineTo(cx + r, cy);
-    ctx.lineTo(cx, cy + r);
-    ctx.lineTo(cx - r, cy);
-    ctx.closePath();
-    ctx.fill();
-  };
-  drawDiamond(size / 2, size / 2, 7);
-  drawDiamond(0, 0, 7);
-  drawDiamond(size, 0, 7);
-  drawDiamond(0, size, 7);
-  drawDiamond(size, size, 7);
-
+function finalizeTexture(canvas, { repeatX = 1, repeatY = 1, isColor = true, anisotropy = 4 } = {}) {
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(9, 10);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
-  textureCache.set('marble-floor', tex);
+  tex.repeat.set(repeatX, repeatY);
+  if (isColor) tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = anisotropy;
+  tex.needsUpdate = true;
   return tex;
 }
 
+// Differentiated PBR marble floor (albedo + roughnessMap + bumpMap)
+// Rich cream Calacatta tiles framed with darker taupe border bands & brass corner inlays.
+export function getMarbleFloorPBR(repeatX = 9, repeatY = 10) {
+  const key = `marble-floor-pbr-${repeatX}-${repeatY}`;
+  if (textureCache.has(key)) return textureCache.get(key);
+
+  const size = 512;
+  const albedoC = createCanvas(size, size);
+  const roughC = createCanvas(size, size);
+  const bumpC = createCanvas(size, size);
+  const aCtx = albedoC.getContext('2d');
+  const rCtx = roughC.getContext('2d');
+  const bCtx = bumpC.getContext('2d');
+  const rng = mulberry32(42);
+
+  // Albedo base — warm cream-taupe marble (darker than columns so pillars pop)
+  aCtx.fillStyle = '#ddd4c4';
+  aCtx.fillRect(0, 0, size, size);
+  // Roughness base — polished marble stone (low value = glossy)
+  rCtx.fillStyle = '#2d2d2d';
+  rCtx.fillRect(0, 0, size, size);
+  // Bump base
+  bCtx.fillStyle = '#c8c8c8';
+  bCtx.fillRect(0, 0, size, size);
+
+  // Alternating slight checkerboard stone variation for rich palace depth
+  const half = size / 2;
+  const quadTones = ['rgba(202, 190, 170, 0.42)', 'rgba(232, 224, 210, 0.36)'];
+  for (let gy = 0; gy < 2; gy++) {
+    for (let gx = 0; gx < 2; gx++) {
+      aCtx.fillStyle = quadTones[(gx + gy) % 2];
+      aCtx.fillRect(gx * half, gy * half, half, half);
+      // Slight per-tile sheen variation
+      rCtx.fillStyle = (gx + gy) % 2 === 0 ? 'rgba(65,65,65,0.28)' : 'rgba(30,30,30,0.22)';
+      rCtx.fillRect(gx * half, gy * half, half, half);
+    }
+  }
+
+  // Soft tonal mineral clouds across the slab
+  for (let i = 0; i < 48; i++) {
+    const x = rng() * size;
+    const y = rng() * size;
+    const r = 36 + rng() * 130;
+    const grad = aCtx.createRadialGradient(x, y, 0, x, y, r);
+    grad.addColorStop(0, i % 2 === 0 ? 'rgba(176,162,140,0.3)' : 'rgba(250,245,235,0.36)');
+    grad.addColorStop(1, 'rgba(221,212,196,0)');
+    aCtx.fillStyle = grad;
+    aCtx.fillRect(0, 0, size, size);
+
+    const rGrad = rCtx.createRadialGradient(x, y, 0, x, y, r);
+    rGrad.addColorStop(0, i % 2 === 0 ? 'rgba(85,85,85,0.2)' : 'rgba(25,25,25,0.18)');
+    rGrad.addColorStop(1, 'rgba(45,45,45,0)');
+    rCtx.fillStyle = rGrad;
+    rCtx.fillRect(0, 0, size, size);
+  }
+
+  // Rich slate & antique-gold marble veins
+  for (let v = 0; v < 26; v++) {
+    let x = rng() * size;
+    let y = rng() * size;
+    const isGold = v % 4 === 0;
+    const alpha = isGold ? 0.22 + rng() * 0.14 : 0.18 + rng() * 0.16;
+    const lw = 0.8 + rng() * 2.4;
+
+    aCtx.beginPath();
+    bCtx.beginPath();
+    rCtx.beginPath();
+    aCtx.moveTo(x, y);
+    bCtx.moveTo(x, y);
+    rCtx.moveTo(x, y);
+
+    for (let s = 0; s < 16; s++) {
+      x += (rng() - 0.25) * 44;
+      y += (rng() - 0.5) * 32;
+      aCtx.lineTo(x, y);
+      bCtx.lineTo(x, y);
+      rCtx.lineTo(x, y);
+    }
+
+    aCtx.strokeStyle = isGold
+      ? `rgba(186, 148, 82, ${alpha})`
+      : `rgba(110, 102, 92, ${alpha})`;
+    aCtx.lineWidth = lw;
+    aCtx.stroke();
+
+    bCtx.strokeStyle = `rgba(95, 95, 95, ${alpha * 0.7})`;
+    bCtx.lineWidth = lw * 0.85;
+    bCtx.stroke();
+
+    rCtx.strokeStyle = isGold ? 'rgba(130, 130, 130, 0.28)' : 'rgba(95, 95, 95, 0.24)';
+    rCtx.lineWidth = lw;
+    rCtx.stroke();
+  }
+
+  // Darker stone framing borders inside each tile
+  const borderW = 14;
+  aCtx.strokeStyle = 'rgba(116, 102, 86, 0.52)';
+  aCtx.lineWidth = borderW;
+  aCtx.strokeRect(borderW / 2, borderW / 2, size - borderW, size - borderW);
+
+  // Recessed grout lines (higher roughness, darker bump)
+  const drawGrout = (ctx, color, width) => {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.strokeRect(1, 1, size - 2, size - 2);
+    ctx.beginPath();
+    ctx.moveTo(half, 0);
+    ctx.lineTo(half, size);
+    ctx.moveTo(0, half);
+    ctx.lineTo(size, half);
+    ctx.stroke();
+  };
+  drawGrout(aCtx, 'rgba(96, 84, 68, 0.65)', 3);
+  drawGrout(rCtx, '#a8a8a8', 4);
+  drawGrout(bCtx, '#3a3a3a', 4);
+
+  // Brass diamond inlays at tile intersections
+  const drawDiamond = (cx, cy, r) => {
+    aCtx.fillStyle = 'rgba(196, 154, 76, 0.92)';
+    aCtx.beginPath();
+    aCtx.moveTo(cx, cy - r);
+    aCtx.lineTo(cx + r, cy);
+    aCtx.lineTo(cx, cy + r);
+    aCtx.lineTo(cx - r, cy);
+    aCtx.closePath();
+    aCtx.fill();
+
+    rCtx.fillStyle = '#383838';
+    rCtx.beginPath();
+    rCtx.moveTo(cx, cy - r);
+    rCtx.lineTo(cx + r, cy);
+    rCtx.lineTo(cx, cy + r);
+    rCtx.lineTo(cx - r, cy);
+    rCtx.closePath();
+    rCtx.fill();
+  };
+  drawDiamond(half, half, 9);
+  drawDiamond(0, 0, 9);
+  drawDiamond(size, 0, 9);
+  drawDiamond(0, size, 9);
+  drawDiamond(size, size, 9);
+
+  const pbr = {
+    map: finalizeTexture(albedoC, { repeatX, repeatY, isColor: true }),
+    roughnessMap: finalizeTexture(roughC, { repeatX, repeatY, isColor: false }),
+    bumpMap: finalizeTexture(bumpC, { repeatX, repeatY, isColor: false }),
+  };
+  textureCache.set(key, pbr);
+  return pbr;
+}
+
+export function getMarbleFloorTexture() {
+  return getMarbleFloorPBR().map;
+}
+
+// Warm matte Venetian plaster / limestone walls — noticeably warmer & darker than marble columns
+export function getWallPlasterPBR(repeatX = 4, repeatY = 2) {
+  const key = `wall-plaster-pbr-${repeatX}-${repeatY}`;
+  if (textureCache.has(key)) return textureCache.get(key);
+
+  const size = 512;
+  const albedoC = createCanvas(size, size);
+  const roughC = createCanvas(size, size);
+  const bumpC = createCanvas(size, size);
+  const aCtx = albedoC.getContext('2d');
+  const rCtx = roughC.getContext('2d');
+  const bCtx = bumpC.getContext('2d');
+  const rng = mulberry32(99);
+
+  aCtx.fillStyle = '#cec2ae';
+  aCtx.fillRect(0, 0, size, size);
+  rCtx.fillStyle = '#c8c8c8';
+  rCtx.fillRect(0, 0, size, size);
+  bCtx.fillStyle = '#808080';
+  bCtx.fillRect(0, 0, size, size);
+
+  // Broad warm plaster tonal washes
+  for (let i = 0; i < 60; i++) {
+    const x = rng() * size;
+    const y = rng() * size;
+    const r = 30 + rng() * 100;
+    const grad = aCtx.createRadialGradient(x, y, 0, x, y, r);
+    grad.addColorStop(0, i % 2 === 0 ? 'rgba(222,211,192,0.18)' : 'rgba(164,148,125,0.16)');
+    grad.addColorStop(1, 'rgba(206,194,174,0)');
+    aCtx.fillStyle = grad;
+    aCtx.fillRect(0, 0, size, size);
+  }
+
+  // Fine mineral plaster trowel speckle for realistic light catch
+  for (let i = 0; i < 1600; i++) {
+    const x = rng() * size;
+    const y = rng() * size;
+    const r = 2 + rng() * 8;
+    aCtx.fillStyle = i % 2 === 0 ? 'rgba(248,240,224,0.06)' : 'rgba(130,115,95,0.07)';
+    aCtx.beginPath();
+    aCtx.arc(x, y, r, 0, Math.PI * 2);
+    aCtx.fill();
+
+    const gVal = i % 2 === 0 ? 150 : 105;
+    bCtx.fillStyle = `rgba(${gVal},${gVal},${gVal},0.16)`;
+    bCtx.fillRect(x, y, r * 0.8, r * 0.5);
+
+    const rVal = i % 2 === 0 ? 190 : 225;
+    rCtx.fillStyle = `rgba(${rVal},${rVal},${rVal},0.18)`;
+    rCtx.fillRect(x, y, r, r);
+  }
+
+  // Subtle architectural stone ashlar seam lines
+  aCtx.strokeStyle = 'rgba(132, 118, 98, 0.14)';
+  aCtx.lineWidth = 2;
+  bCtx.strokeStyle = 'rgba(65, 65, 65, 0.35)';
+  bCtx.lineWidth = 2;
+  for (let y = 128; y < size; y += 128) {
+    aCtx.beginPath();
+    aCtx.moveTo(0, y);
+    aCtx.lineTo(size, y);
+    aCtx.stroke();
+
+    bCtx.beginPath();
+    bCtx.moveTo(0, y);
+    bCtx.lineTo(size, y);
+    bCtx.stroke();
+  }
+
+  const pbr = {
+    map: finalizeTexture(albedoC, { repeatX, repeatY, isColor: true }),
+    roughnessMap: finalizeTexture(roughC, { repeatX, repeatY, isColor: false }),
+    bumpMap: finalizeTexture(bumpC, { repeatX, repeatY, isColor: false }),
+  };
+  textureCache.set(key, pbr);
+  return pbr;
+}
+
 export function getWallPlasterTexture() {
-  if (textureCache.has('wall-plaster')) return textureCache.get('wall-plaster');
+  return getWallPlasterPBR().map;
+}
+
+// Fluted Carrara ivory marble PBR for columns — bright crisp highlights that stand out against warmer walls
+export function getColumnMarblePBR() {
+  const key = 'column-marble-pbr';
+  if (textureCache.has(key)) return textureCache.get(key);
+
+  const w = 512;
+  const h = 512;
+  const albedoC = createCanvas(w, h);
+  const roughC = createCanvas(w, h);
+  const bumpC = createCanvas(w, h);
+  const aCtx = albedoC.getContext('2d');
+  const rCtx = roughC.getContext('2d');
+  const bCtx = bumpC.getContext('2d');
+  const rng = mulberry32(137);
+
+  aCtx.fillStyle = '#f2ece2';
+  aCtx.fillRect(0, 0, w, h);
+  rCtx.fillStyle = '#525252';
+  rCtx.fillRect(0, 0, w, h);
+  bCtx.fillStyle = '#c0c0c0';
+  bCtx.fillRect(0, 0, w, h);
+
+  // Subtle vertical Carrara veins
+  for (let v = 0; v < 20; v++) {
+    let x = rng() * w;
+    let y = 0;
+    aCtx.beginPath();
+    aCtx.moveTo(x, y);
+    while (y < h) {
+      x += (rng() - 0.5) * 18;
+      y += 28 + rng() * 34;
+      aCtx.lineTo(x, y);
+    }
+    aCtx.strokeStyle =
+      v % 4 === 0 ? 'rgba(182, 148, 86, 0.16)' : 'rgba(148, 142, 134, 0.18)';
+    aCtx.lineWidth = 1 + rng() * 2;
+    aCtx.stroke();
+  }
+
+  // Classical vertical fluting shading (baked micro-AO + crisp bump map)
+  const flutes = 20;
+  const fw = w / flutes;
+  for (let i = 0; i < flutes; i++) {
+    const x0 = i * fw;
+    const gradA = aCtx.createLinearGradient(x0, 0, x0 + fw, 0);
+    gradA.addColorStop(0, 'rgba(255,252,246,0.22)');
+    gradA.addColorStop(0.25, 'rgba(140,128,112,0.16)');
+    gradA.addColorStop(0.5, 'rgba(115,104,90,0.24)');
+    gradA.addColorStop(0.75, 'rgba(140,128,112,0.14)');
+    gradA.addColorStop(1, 'rgba(255,252,246,0.22)');
+    aCtx.fillStyle = gradA;
+    aCtx.fillRect(x0, 0, fw, h);
+
+    const gradB = bCtx.createLinearGradient(x0, 0, x0 + fw, 0);
+    gradB.addColorStop(0, '#f2f2f2');
+    gradB.addColorStop(0.2, '#b0b0b0');
+    gradB.addColorStop(0.5, '#3a3a3a');
+    gradB.addColorStop(0.8, '#b0b0b0');
+    gradB.addColorStop(1, '#f2f2f2');
+    bCtx.fillStyle = gradB;
+    bCtx.fillRect(x0, 0, fw, h);
+
+    const gradR = rCtx.createLinearGradient(x0, 0, x0 + fw, 0);
+    gradR.addColorStop(0, '#3d3d3d');
+    gradR.addColorStop(0.5, '#7c7c7c');
+    gradR.addColorStop(1, '#3d3d3d');
+    rCtx.fillStyle = gradR;
+    rCtx.fillRect(x0, 0, fw, h);
+  }
+
+  const pbr = {
+    map: finalizeTexture(albedoC, { repeatX: 1, repeatY: 1, isColor: true }),
+    roughnessMap: finalizeTexture(roughC, { repeatX: 1, repeatY: 1, isColor: false }),
+    bumpMap: finalizeTexture(bumpC, { repeatX: 1, repeatY: 1, isColor: false }),
+  };
+  textureCache.set(key, pbr);
+  return pbr;
+}
+
+// Honed dark Emperador marble for plinths, baseboards & stair accents (contrast anchor)
+export function getDarkMarbleTexture() {
+  const key = 'dark-marble';
+  if (textureCache.has(key)) return textureCache.get(key);
 
   const size = 256;
   const canvas = createCanvas(size, size);
   const ctx = canvas.getContext('2d');
-  const rng = mulberry32(99);
+  const rng = mulberry32(2026);
 
-  ctx.fillStyle = '#ede7dc';
+  ctx.fillStyle = '#3b332b';
   ctx.fillRect(0, 0, size, size);
 
-  for (let i = 0; i < 600; i++) {
+  for (let i = 0; i < 24; i++) {
     const x = rng() * size;
     const y = rng() * size;
-    const r = 4 + rng() * 18;
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,252,245,0.08)' : 'rgba(180,168,148,0.07)';
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fill();
+    const r = 20 + rng() * 64;
+    const grad = ctx.createRadialGradient(x, y, 0, x, y, r);
+    grad.addColorStop(0, i % 2 === 0 ? 'rgba(78, 66, 54, 0.35)' : 'rgba(32, 27, 22, 0.4)');
+    grad.addColorStop(1, 'rgba(59, 51, 43, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, size, size);
   }
 
+  for (let v = 0; v < 14; v++) {
+    let x = rng() * size;
+    let y = rng() * size;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    for (let s = 0; s < 10; s++) {
+      x += (rng() - 0.3) * 36;
+      y += (rng() - 0.5) * 28;
+      ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle =
+      v % 3 === 0 ? 'rgba(204, 166, 98, 0.24)' : 'rgba(145, 130, 114, 0.22)';
+    ctx.lineWidth = 0.8 + rng() * 1.4;
+    ctx.stroke();
+  }
+
+  const tex = finalizeTexture(canvas, { repeatX: 2, repeatY: 1, isColor: true });
+  textureCache.set(key, tex);
+  return tex;
+}
+
+// Soft vertical baked ambient occlusion gradient (used along wall-floor, wall-ceiling & balcony edges)
+export function getAOGradientTexture() {
+  const key = 'ao-gradient';
+  if (textureCache.has(key)) return textureCache.get(key);
+
+  const w = 16;
+  const h = 128;
+  const canvas = createCanvas(w, h);
+  const ctx = canvas.getContext('2d');
+  const grad = ctx.createLinearGradient(0, h, 0, 0);
+  grad.addColorStop(0, 'rgba(34, 26, 18, 0.56)');
+  grad.addColorStop(0.32, 'rgba(34, 26, 18, 0.24)');
+  grad.addColorStop(0.7, 'rgba(34, 26, 18, 0.06)');
+  grad.addColorStop(1, 'rgba(34, 26, 18, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+
   const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(4, 2);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  textureCache.set('wall-plaster', tex);
+  tex.needsUpdate = true;
+  textureCache.set(key, tex);
+  return tex;
+}
+
+// Radial baked contact shadow disc for column plinths and pedestals
+export function getRadialAOTexture() {
+  const key = 'radial-ao';
+  if (textureCache.has(key)) return textureCache.get(key);
+
+  const size = 128;
+  const canvas = createCanvas(size, size);
+  const ctx = canvas.getContext('2d');
+  const grad = ctx.createRadialGradient(size / 2, size / 2, 10, size / 2, size / 2, size / 2);
+  grad.addColorStop(0, 'rgba(26, 19, 12, 0.52)');
+  grad.addColorStop(0.45, 'rgba(26, 19, 12, 0.26)');
+  grad.addColorStop(0.8, 'rgba(26, 19, 12, 0.06)');
+  grad.addColorStop(1, 'rgba(26, 19, 12, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.needsUpdate = true;
+  textureCache.set(key, tex);
   return tex;
 }
 
@@ -157,11 +462,7 @@ export function getGardenGrassTexture() {
     ctx.fillRect(rng() * size, rng() * size, 2 + rng() * 4, 4 + rng() * 8);
   }
 
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(16, 16);
-  tex.colorSpace = THREE.SRGBColorSpace;
+  const tex = finalizeTexture(canvas, { repeatX: 16, repeatY: 16, isColor: true });
   textureCache.set('garden-grass', tex);
   return tex;
 }
@@ -205,7 +506,6 @@ export function getPaintingArtworkTexture(painting) {
   ctx.translate(w * 0.5, h * 0.44);
 
   if (painting.motif === 'labzero') {
-    // Orbiting rings & glowing nodes
     for (let r = 55; r <= 170; r += 38) {
       ctx.beginPath();
       ctx.ellipse(0, 0, r * 1.45, r * 0.72, -0.22, 0, Math.PI * 2);
@@ -225,7 +525,6 @@ export function getPaintingArtworkTexture(painting) {
       ctx.fill();
     }
   } else if (painting.motif === 'mindbloom') {
-    // Botanical lotus / blooming petals
     for (let i = 0; i < 12; i++) {
       ctx.save();
       ctx.rotate((i / 12) * Math.PI * 2);
@@ -242,7 +541,6 @@ export function getPaintingArtworkTexture(painting) {
     ctx.fillStyle = c3;
     ctx.fill();
   } else if (painting.motif === 'gallery') {
-    // Classical arch & gilded columns silhouette
     ctx.strokeStyle = c1;
     ctx.lineWidth = 5;
     ctx.beginPath();
@@ -260,7 +558,6 @@ export function getPaintingArtworkTexture(painting) {
     ctx.fillStyle = `${c1}cc`;
     ctx.fill();
   } else if (painting.motif === 'vision') {
-    // Radiant sunrise over minimalist horizon
     const sunGrad = ctx.createRadialGradient(0, 20, 10, 0, 20, 150);
     sunGrad.addColorStop(0, c3);
     sunGrad.addColorStop(0.5, c2);
@@ -280,7 +577,6 @@ export function getPaintingArtworkTexture(painting) {
       ctx.stroke();
     }
   } else if (painting.motif === 'neural' || painting.motif === 'code') {
-    // Connected constellation / lattice graph
     const pts = [];
     for (let i = 0; i < 16; i++) {
       pts.push([(rng() - 0.5) * 440, (rng() - 0.5) * 230]);
@@ -309,7 +605,6 @@ export function getPaintingArtworkTexture(painting) {
       ctx.fill();
     }
   } else if (painting.motif === 'academic' || painting.motif === 'laurel' || painting.motif === 'certificate') {
-    // Emblematic medallion / academic seal
     ctx.strokeStyle = `${c3}cc`;
     ctx.lineWidth = 4;
     ctx.beginPath();
@@ -323,7 +618,6 @@ export function getPaintingArtworkTexture(painting) {
     ctx.beginPath();
     ctx.arc(0, -4, 62, 0, Math.PI * 2);
     ctx.fill();
-    // Stylized star / crest
     ctx.fillStyle = c0;
     ctx.beginPath();
     for (let i = 0; i < 8; i++) {
@@ -335,7 +629,6 @@ export function getPaintingArtworkTexture(painting) {
     ctx.closePath();
     ctx.fill();
   } else {
-    // Dynamic arcs / compass / spark motif
     for (let i = 0; i < 16; i++) {
       const a = (i / 16) * Math.PI * 2;
       ctx.beginPath();
@@ -352,19 +645,16 @@ export function getPaintingArtworkTexture(painting) {
   }
   ctx.restore();
 
-  // Bottom gallery title plate painted subtly into the composition
   const plateGrad = ctx.createLinearGradient(0, h * 0.68, 0, h);
   plateGrad.addColorStop(0, 'rgba(10, 10, 14, 0)');
   plateGrad.addColorStop(1, 'rgba(10, 10, 14, 0.82)');
   ctx.fillStyle = plateGrad;
   ctx.fillRect(0, h * 0.68, w, h * 0.32);
 
-  // Delicate inner border
   ctx.strokeStyle = 'rgba(222, 190, 120, 0.52)';
   ctx.lineWidth = 3;
   ctx.strokeRect(20, 20, w - 40, h - 40);
 
-  // Category & Title text
   ctx.fillStyle = 'rgba(232, 204, 140, 0.95)';
   ctx.font = '600 18px Inter, system-ui, sans-serif';
   ctx.textAlign = 'center';

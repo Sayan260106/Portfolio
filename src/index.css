@@ -614,3 +614,18 @@ body,
     padding: 24px 20px;
   }
 }
+
+/* Subtle filmic vignette & warm-shadow color grade (zero GPU postprocessing cost) */
+.cinema-grade {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  background: radial-gradient(
+    ellipse at 50% 48%,
+    rgba(255, 240, 210, 0.03) 0%,
+    rgba(28, 22, 16, 0.08) 62%,
+    rgba(16, 12, 8, 0.34) 100%
+  );
+  mix-blend-mode: multiply;
+}

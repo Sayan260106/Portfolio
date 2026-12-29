@@ -1,5 +1,6 @@
 import { Component } from 'react';
 import { Canvas } from '@react-three/fiber';
+import * as THREE from 'three';
 import { GalleryScene } from './scene/GalleryScene';
 import { WelcomeOverlay } from './components/WelcomeOverlay';
 import { HUD } from './components/HUD';
@@ -53,11 +54,19 @@ export function App() {
           shadows
           dpr={[1, 2]}
           camera={{ fov: 56, near: 0.1, far: 220, position: [0, 3.8, 34.5] }}
-          gl={{ antialias: true, powerPreference: 'high-performance' }}
+          gl={{
+            antialias: true,
+            powerPreference: 'high-performance',
+            toneMapping: THREE.ACESFilmicToneMapping,
+            toneMappingExposure: 1.02,
+          }}
         >
           <GalleryScene />
         </Canvas>
       </SceneErrorBoundary>
+
+      {/* Subtle filmic vignette & warm-highlight color grade overlay */}
+      <div className="cinema-grade" aria-hidden="true" />
 
       <WelcomeOverlay />
       <HUD />

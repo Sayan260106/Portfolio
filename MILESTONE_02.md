@@ -26,7 +26,7 @@ At this stage, focus strictly on **structure, proportions, and spatial layout** 
 | Main entrance | 6 × 5 units | `6 × 5` | `X: -3..+3`, `Y: 0..5`, `Z = +16` |
 | Left gallery wing | 12 × 18 units | `12 × 18` | `X: -27..-15`, `Z: -9..+9` |
 | Right gallery wing | 12 × 18 units | `12 × 18` | `X: +15..+27`, `Z: -9..+9` |
-| Central staircase width | 8 units | `8` | `X: -4..+4`, `Z: -5.2..-12.0` |
+| Central staircase width | 8 units | `8` | `X: -4..+4`, lower (`Z: -0.8..-5.2`), mid-landing (`Z: -5.2..-7.8`, `Y=2.2`), upper (`Z: -7.8..-12.0`), merged curved arcs (`X: ±5.2..±12.0`) |
 | Rear window | 12 × 8 units | `12 × 8` | `X: -6..+6`, `Y: 2.0..10.0`, `Z = -16` |
 | Balcony depth | 4 units | `4` | `X: -15..+15`, `Z: -16..-12`, `Y = 4.4` |
 
